@@ -1,77 +1,138 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getLiveConfig, bindLiveConnection, type LiveSocket } from "@/lib/live-relay.server";
-import { getCharacterForTopic } from "@/data/characters";
+import {
+  createLiveSession,
+  getLiveConfig,
+  handleLiveRequest,
+  validateLiveUpgrade,
+} from "@/lib/live-relay.server";
+import { getCharacter, getCharacterForTopic } from "@/data/characters";
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
 });
 
-describe("character voice selection", () => {
-  const voices = [
-    { id: "pip", topic: "newtons-laws", voice: "marin" },
-    { id: "bram", topic: "electricity", voice: "stone" },
-    { id: "sylva", topic: "photosynthesis", voice: "willow" },
-    { id: "orion", topic: "solar", voice: "vesper" },
-  ];
+const characters = [
+  { id: "pip", topic: "newtons-laws", variable: "ELEVENLABS_AGENT_PIP" },
+  { id: "bram", topic: "electricity", variable: "ELEVENLABS_AGENT_BRAM" },
+  { id: "sylva", topic: "photosynthesis", variable: "ELEVENLABS_AGENT_SYLVA" },
+  { id: "orion", topic: "solar", variable: "ELEVENLABS_AGENT_ORION" },
+];
 
-  it.each(voices)("starts $id's call with $voice", async ({ id, topic, voice }) => {
-    vi.stubEnv("LOVABLE_API_KEY", "test-only-key");
-    expect(getCharacterForTopic(topic).id).toBe(id);
-    const config = getLiveConfig({
-      url: `http://localhost/api/live?character=${id}&voice=untrusted`,
-    });
-    expect(config.voice).toBe(voice);
-
-    let browserMessage: ((data: unknown) => void) | undefined;
-    let gatewayClosed: (() => void) | undefined;
-    const send = vi.fn();
-    const gateway: LiveSocket = {
-      readyState: 1,
-      send,
-      close: vi.fn(),
-      onMessage: () => {},
-      onClose: (handler) => {
-        gatewayClosed = handler;
-      },
-      onError: () => {},
-    };
-    const browser: LiveSocket = {
-      ...gateway,
-      send: vi.fn(),
-      onMessage: (handler) => {
-        browserMessage = handler;
-      },
-      onClose: () => {},
-    };
-    const tasks: Promise<unknown>[] = [];
-    bindLiveConnection(
-      browser,
-      config,
-      {
-        waitUntil: (task) => {
-          tasks.push(task);
-        },
-      },
-      async () => gateway,
-    );
-    try {
-      browserMessage?.(JSON.stringify({ type: "app.start", sdp: "test-offer" }));
-      await Promise.all(tasks);
-      expect(send).toHaveBeenCalledWith(expect.any(String));
-      const payload: unknown = JSON.parse(String(send.mock.calls[0]?.[0]));
-      expect(payload).toMatchObject({
-        type: "session.start",
-        session: { audio: { output: { voice } } },
+describe("ElevenLabs character sessions", () => {
+  it.each(characters)(
+    "selects $id's server-configured agent and ignores browser overrides",
+    async ({ id, topic, variable }) => {
+      vi.stubEnv("ELEVENLABS_API_KEY", "test-only-api-key");
+      vi.stubEnv(variable, `agent_test_${id}`);
+      const fetch = vi
+        .fn()
+        .mockResolvedValue(new Response(JSON.stringify({ token: "temporary-test-token" })));
+      vi.stubGlobal("fetch", fetch);
+      expect(getCharacterForTopic(topic).id).toBe(id);
+      const config = getLiveConfig({
+        url: `http://localhost/api/live?character=${id}&topic=Science&voice=evil&agentId=evil&prompt=evil&name=evil`,
       });
-    } finally {
-      gatewayClosed?.();
-    }
+      expect(config.agentId).toBe(`agent_test_${id}`);
+      expect(config.dynamicVariables).toMatchObject({
+        name: getCharacter(id).name,
+        topic: "Science",
+        opening: getCharacter(id).greeting,
+      });
+      expect(config).not.toHaveProperty("voice");
+      expect(config).not.toHaveProperty("prompt");
+      const result = await createLiveSession({
+        topic: "Science",
+        attempt: 1,
+        character: id,
+        ...{ agentId: "evil", voice: "evil", prompt: "evil" },
+      });
+      const [url, init] = fetch.mock.calls[0]!;
+      expect(url.searchParams.get("agent_id")).toBe(`agent_test_${id}`);
+      expect(url.origin).toBe("https://api.elevenlabs.io");
+      expect(init.headers).toEqual({ "xi-api-key": "test-only-api-key" });
+      expect(result).toEqual({
+        session: {
+          conversationToken: "temporary-test-token",
+          dynamicVariables: config.dynamicVariables,
+        },
+      });
+      expect(JSON.stringify(result)).not.toContain("test-only-api-key");
+    },
+  );
+
+  it("uses the rematch greeting only on attempt two", () => {
+    vi.stubEnv("ELEVENLABS_AGENT_PIP", "agent_test_pip");
+    const first = getLiveConfig({ url: "/?character=pip&attempt=1" });
+    const second = getLiveConfig({ url: "/?character=pip&attempt=2" });
+    expect(first.dynamicVariables["attempt_note"]).toBe("");
+    expect(second.dynamicVariables["attempt_note"]).toContain("second lesson");
+    expect(second.dynamicVariables["opening"]).toBe(getCharacter("pip").rematchGreeting);
   });
 
-  it("uses Pip's voice for an unknown character", () => {
-    vi.stubEnv("LOVABLE_API_KEY", "test-only-key");
-    expect(getLiveConfig({ url: "http://localhost/api/live?character=unknown" }).voice).toBe(
-      "marin",
+  it("defaults unknown characters to Pip without accepting an arbitrary agent", () => {
+    vi.stubEnv("ELEVENLABS_AGENT_PIP", "agent_test_pip");
+    expect(getLiveConfig({ url: "/?character=unknown&agent_id=evil" }).agentId).toBe(
+      "agent_test_pip",
     );
+  });
+
+  it("keeps demo mode available when the key or selected agent is missing", async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    vi.stubEnv("ELEVENLABS_API_KEY", "");
+    expect(
+      await createLiveSession({ topic: "Science", attempt: 1, character: "pip" }),
+    ).toMatchObject({ session: null, error: expect.stringContaining("Demo mode still works") });
+    vi.stubEnv("ELEVENLABS_API_KEY", "test-only-api-key");
+    vi.stubEnv("ELEVENLABS_AGENT_PIP", "");
+    expect(
+      await createLiveSession({ topic: "Science", attempt: 1, character: "pip" }),
+    ).toMatchObject({ session: null, error: expect.stringContaining("ELEVENLABS_AGENT_PIP") });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it.each([401, 403, 404, 429, 500])(
+    "handles provider HTTP %i without disclosing response details",
+    async (status) => {
+      vi.stubEnv("ELEVENLABS_API_KEY", "test-only-api-key");
+      vi.stubEnv("ELEVENLABS_AGENT_PIP", "agent_test_pip");
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue(new Response("private-provider-details", { status })),
+      );
+      const result = await createLiveSession({ topic: "Science", attempt: 1, character: "pip" });
+      expect(result.session).toBeNull();
+      expect(result.error).toBeTruthy();
+      expect(JSON.stringify(result)).not.toContain("private-provider-details");
+    },
+  );
+
+  it.each([{}, { token: 42 }, { token: "" }, null])(
+    "rejects malformed credentials: %j",
+    async (body) => {
+      vi.stubEnv("ELEVENLABS_API_KEY", "test-only-api-key");
+      vi.stubEnv("ELEVENLABS_AGENT_PIP", "agent_test_pip");
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify(body))));
+      expect(
+        (await createLiveSession({ topic: "Science", attempt: 1, character: "pip" })).session,
+      ).toBeNull();
+    },
+  );
+
+  it("handles network failures without returning secret exception text", async () => {
+    vi.stubEnv("ELEVENLABS_API_KEY", "test-only-api-key");
+    vi.stubEnv("ELEVENLABS_AGENT_PIP", "agent_test_pip");
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("secret-provider-url")));
+    expect(await createLiveSession({ topic: "Science", attempt: 1, character: "pip" })).toEqual({
+      session: null,
+      error: "Could not reach ElevenLabs. Check your connection and retry.",
+    });
+  });
+
+  it("retires the old voice endpoint until platform cleanup removes it", () => {
+    const request = new Request("http://localhost/api/live");
+    expect(handleLiveRequest(request).status).toBe(410);
+    expect(validateLiveUpgrade(request).status).toBe(410);
   });
 });
