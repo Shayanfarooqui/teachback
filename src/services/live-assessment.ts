@@ -10,7 +10,12 @@ export const liveAssessment: AssessmentService = {
     lastAssessmentNote = null;
     try {
       const { report, error } = await assessTranscript({
-        data: { topic: topicId, attempt, transcript, conversationId },
+        data: {
+          topic: topicId,
+          attempt,
+          transcript,
+          ...(conversationId === undefined ? {} : { conversationId }),
+        },
       });
       if (report) return report;
       lastAssessmentNote = error ?? "AI analysis unavailable — showing a sample report.";
