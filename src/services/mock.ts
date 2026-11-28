@@ -1,10 +1,27 @@
-import { ATTEMPT_1_SCRIPT, ATTEMPT_2_SCRIPT, REPORT_1, REPORT_2, STUDENT_FOLLOWUPS, type Report, type Turn } from "@/data/demo";
+import {
+  ATTEMPT_1_SCRIPT,
+  ATTEMPT_2_SCRIPT,
+  REPORT_1,
+  REPORT_2,
+  STUDENT_FOLLOWUPS,
+  type Report,
+  type Turn,
+} from "@/data/demo";
 import { getCharacterForTopic } from "@/data/characters";
 import type { AssessmentService, ConversationService } from "./types";
 
 const scriptFor = (topicId: string, attempt: number): Turn[] => {
   if (topicId === "newtons-laws") return attempt >= 2 ? ATTEMPT_2_SCRIPT : ATTEMPT_1_SCRIPT;
-  return [{ speaker: "student", mood: "curious", text: attempt >= 2 ? getCharacterForTopic(topicId).rematchGreeting : getCharacterForTopic(topicId).greeting }];
+  return [
+    {
+      speaker: "student",
+      mood: "curious",
+      text:
+        attempt >= 2
+          ? getCharacterForTopic(topicId).rematchGreeting
+          : getCharacterForTopic(topicId).greeting,
+    },
+  ];
 };
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -24,7 +41,11 @@ export const mockConversation: ConversationService = {
     if (userWasScripted && scripted?.speaker === "student") return scripted;
     if (userWasScripted && !scripted) return null;
     const moods = ["curious", "thinking", "confused"] as const;
-    return { speaker: "student", mood: moods[index % 3] ?? "curious", text: STUDENT_FOLLOWUPS[index % STUDENT_FOLLOWUPS.length]! };
+    return {
+      speaker: "student",
+      mood: moods[index % 3] ?? "curious",
+      text: STUDENT_FOLLOWUPS[index % STUDENT_FOLLOWUPS.length]!,
+    };
   },
 };
 

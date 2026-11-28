@@ -17,7 +17,9 @@ describe("character voice selection", () => {
   it.each(voices)("starts $id's call with $voice", async ({ id, topic, voice }) => {
     vi.stubEnv("LOVABLE_API_KEY", "test-only-key");
     expect(getCharacterForTopic(topic).id).toBe(id);
-    const config = getLiveConfig({ url: `http://localhost/api/live?character=${id}&voice=untrusted` });
+    const config = getLiveConfig({
+      url: `http://localhost/api/live?character=${id}&voice=untrusted`,
+    });
     expect(config.voice).toBe(voice);
 
     let browserMessage: ((data: unknown) => void) | undefined;
@@ -28,17 +30,30 @@ describe("character voice selection", () => {
       send,
       close: vi.fn(),
       onMessage: () => {},
-      onClose: (handler) => { gatewayClosed = handler; },
+      onClose: (handler) => {
+        gatewayClosed = handler;
+      },
       onError: () => {},
     };
     const browser: LiveSocket = {
       ...gateway,
       send: vi.fn(),
-      onMessage: (handler) => { browserMessage = handler; },
+      onMessage: (handler) => {
+        browserMessage = handler;
+      },
       onClose: () => {},
     };
     const tasks: Promise<unknown>[] = [];
-    bindLiveConnection(browser, config, { waitUntil: (task) => { tasks.push(task); } }, async () => gateway);
+    bindLiveConnection(
+      browser,
+      config,
+      {
+        waitUntil: (task) => {
+          tasks.push(task);
+        },
+      },
+      async () => gateway,
+    );
     try {
       browserMessage?.(JSON.stringify({ type: "app.start", sdp: "test-offer" }));
       await Promise.all(tasks);
@@ -55,6 +70,8 @@ describe("character voice selection", () => {
 
   it("uses Pip's voice for an unknown character", () => {
     vi.stubEnv("LOVABLE_API_KEY", "test-only-key");
-    expect(getLiveConfig({ url: "http://localhost/api/live?character=unknown" }).voice).toBe("marin");
+    expect(getLiveConfig({ url: "http://localhost/api/live?character=unknown" }).voice).toBe(
+      "marin",
+    );
   });
 });

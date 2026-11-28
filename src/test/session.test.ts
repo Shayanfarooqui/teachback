@@ -23,15 +23,29 @@ describe("demo learning cycle", () => {
 import { stageStates } from "@/lib/session";
 import { TOPICS } from "@/data/topics";
 describe("unlocked overworld stages", () => {
-  const rep = (overall: number) => ({ transcript: [], durationSec: 1, report: { overall } as never });
+  const rep = (overall: number) => ({
+    transcript: [],
+    durationSec: 1,
+    report: { overall } as never,
+  });
   it("all six map stages are open without prior attempts", () => {
-    expect(stageStates(TOPICS.map((topic) => topic.id), {})).toEqual(["open", "open", "open", "open", "open", "open"]);
+    expect(
+      stageStates(
+        TOPICS.map((topic) => topic.id),
+        {},
+      ),
+    ).toEqual(["open", "open", "open", "open", "open", "open"]);
   });
   it("a low score leaves every stage available", () => {
-    expect(stageStates(["a", "b"], { a: { topicId: "a", attempts: [rep(48)] } })).toEqual(["open", "open"]);
+    expect(stageStates(["a", "b"], { a: { topicId: "a", attempts: [rep(48)] } })).toEqual([
+      "open",
+      "open",
+    ]);
   });
   it("clearing a stage preserves completion and access to every other stage", () => {
-    expect(stageStates(["a", "b", "c"], { a: { topicId: "a", attempts: [rep(48), rep(91)] } })).toEqual(["cleared", "open", "open"]);
+    expect(
+      stageStates(["a", "b", "c"], { a: { topicId: "a", attempts: [rep(48), rep(91)] } }),
+    ).toEqual(["cleared", "open", "open"]);
   });
 });
 

@@ -39,14 +39,22 @@ export function microphoneErrorMessage(error: unknown) {
     return error instanceof Error && error.message ? error.message : "Microphone startup failed";
   }
   const messages: Record<string, string> = {
-    NotAllowedError: "Chrome blocked your microphone. Allow microphone access in the address bar, then try again.",
-    PermissionDeniedError: "Chrome blocked your microphone. Allow microphone access in the address bar, then try again.",
-    NotFoundError: "Chrome could not find a microphone. Connect one and check your computer's sound input settings.",
-    DevicesNotFoundError: "Chrome could not find a microphone. Connect one and check your computer's sound input settings.",
-    NotReadableError: "Chrome could not read your microphone. Close other apps using it, then try again.",
-    AbortError: "Chrome could not start your microphone. Close other apps using it, then try again.",
-    OverconstrainedError: "The selected microphone is unavailable. Choose another input in Chrome and try again.",
-    SecurityError: "Microphone access is unavailable on this connection. Open the secure app address and try again.",
+    NotAllowedError:
+      "Chrome blocked your microphone. Allow microphone access in the address bar, then try again.",
+    PermissionDeniedError:
+      "Chrome blocked your microphone. Allow microphone access in the address bar, then try again.",
+    NotFoundError:
+      "Chrome could not find a microphone. Connect one and check your computer's sound input settings.",
+    DevicesNotFoundError:
+      "Chrome could not find a microphone. Connect one and check your computer's sound input settings.",
+    NotReadableError:
+      "Chrome could not read your microphone. Close other apps using it, then try again.",
+    AbortError:
+      "Chrome could not start your microphone. Close other apps using it, then try again.",
+    OverconstrainedError:
+      "The selected microphone is unavailable. Choose another input in Chrome and try again.",
+    SecurityError:
+      "Microphone access is unavailable on this connection. Open the secure app address and try again.",
   };
   return messages[error.name] ?? `Microphone startup failed: ${error.message || error.name}`;
 }
@@ -115,18 +123,30 @@ export function useLiveVoice(
           }));
         } else if (event.type === "app.microphone.ready") {
           const label = typeof event["label"] === "string" ? event["label"] : null;
-          setCall((previous) => ({ ...previous, microphoneLabel: label, inputLevel: 0, inputDetected: false }));
+          setCall((previous) => ({
+            ...previous,
+            microphoneLabel: label,
+            inputLevel: 0,
+            inputDetected: false,
+          }));
         } else if (event.type === "app.microphone.level") {
-          const level = typeof event["level"] === "number" ? Math.max(0, Math.min(1, event["level"])) : 0;
+          const level =
+            typeof event["level"] === "number" ? Math.max(0, Math.min(1, event["level"])) : 0;
           setCall((previous) => ({
             ...previous,
             inputLevel: level,
             inputDetected: previous.inputDetected || level >= 0.03,
           }));
         } else if (event.type === "app.playback.blocked" || event.type === "app.playback.resumed") {
-          setCall((previous) => ({ ...previous, playbackBlocked: event.type === "app.playback.blocked" }));
+          setCall((previous) => ({
+            ...previous,
+            playbackBlocked: event.type === "app.playback.blocked",
+          }));
         } else if (["app.error", "gateway.error", "error"].includes(event.type)) {
-          setCall((previous) => ({ ...previous, error: event.error?.message ?? "Voice request failed." }));
+          setCall((previous) => ({
+            ...previous,
+            error: event.error?.message ?? "Voice request failed.",
+          }));
         }
         try {
           void Promise.resolve(latest.current.onEvent?.(event)).catch((error) => {
@@ -193,7 +213,8 @@ function createLiveVoice(options: LiveOptions) {
     microphoneMonitor = undefined;
     microphoneSource?.disconnect();
     microphoneSource = undefined;
-    if (audioContext && audioContext.state !== "closed") void audioContext.close().catch(() => undefined);
+    if (audioContext && audioContext.state !== "closed")
+      void audioContext.close().catch(() => undefined);
     audioContext = undefined;
     microphone?.getTracks().forEach((track) => track.stop());
     if (playback && options.audio.srcObject === playback) {
@@ -264,7 +285,7 @@ function createLiveVoice(options: LiveOptions) {
           energy += centered * centered;
         }
         const level = Math.min(1, Math.sqrt(energy / samples.length) * 8);
-        if (Math.abs(level - previousLevel) >= 0.02 || (level >= 0.03) !== (previousLevel >= 0.03)) {
+        if (Math.abs(level - previousLevel) >= 0.02 || level >= 0.03 !== previousLevel >= 0.03) {
           previousLevel = level;
           options.onEvent({ type: "app.microphone.level", level });
         }
@@ -280,9 +301,11 @@ function createLiveVoice(options: LiveOptions) {
     if ((state !== "starting" && state !== "active") || !options.audio.srcObject) return;
     try {
       await options.audio.play();
-      if (state === "starting" || state === "active") options.onEvent({ type: "app.playback.resumed" });
+      if (state === "starting" || state === "active")
+        options.onEvent({ type: "app.playback.resumed" });
     } catch {
-      if (state === "starting" || state === "active") options.onEvent({ type: "app.playback.blocked" });
+      if (state === "starting" || state === "active")
+        options.onEvent({ type: "app.playback.blocked" });
     }
   }
 
@@ -304,7 +327,10 @@ function createLiveVoice(options: LiveOptions) {
     };
     options.onEvent({
       type: "app.error",
-      error: { message: messages[reason ?? ""] ?? "The voice call ended unexpectedly. Start a new call to retry." },
+      error: {
+        message:
+          messages[reason ?? ""] ?? "The voice call ended unexpectedly. Start a new call to retry.",
+      },
     });
   }
 
@@ -383,7 +409,12 @@ function createLiveVoice(options: LiveOptions) {
       let stream: MediaStream;
       try {
         stream = await navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+            channelCount: 1,
+          },
         });
       } catch (error) {
         throw new Error(microphoneErrorMessage(error));
@@ -408,7 +439,8 @@ function createLiveVoice(options: LiveOptions) {
         void resumePlayback();
       });
       connection.addEventListener("connectionstatechange", () => {
-        if (connection.connectionState === "failed") fail("Voice media connection failed. Start a new call to retry.");
+        if (connection.connectionState === "failed")
+          fail("Voice media connection failed. Start a new call to retry.");
         else if (connection.connectionState === "closed") fail("Voice media connection closed");
         else activate();
       });
@@ -472,7 +504,10 @@ function createLiveVoice(options: LiveOptions) {
       socket.onerror = () => fail("Voice connection failed");
       socket.onclose = () => {
         if (state !== "stopping" && state !== "closed") {
-          options.onEvent({ type: "app.error", error: { message: "Voice control connection closed" } });
+          options.onEvent({
+            type: "app.error",
+            error: { message: "Voice control connection closed" },
+          });
         }
         release();
       };

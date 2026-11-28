@@ -18,8 +18,14 @@ export const NEWTON_LESSON: Lesson = {
   ],
   examples: [
     { title: "Swimming", text: "You push water backwards; the water pushes you forwards." },
-    { title: "Rocket launch", text: "The rocket pushes gas down; the gas pushes the rocket up — no ground needed." },
-    { title: "Skateboard push", text: "Push off a friend on skateboards and you both roll apart — the lighter one faster." },
+    {
+      title: "Rocket launch",
+      text: "The rocket pushes gas down; the gas pushes the rocket up — no ground needed.",
+    },
+    {
+      title: "Skateboard push",
+      text: "Push off a friend on skateboards and you both roll apart — the lighter one faster.",
+    },
   ],
   terms: [
     { term: "Force", def: "A push or pull, measured in newtons (N)." },
@@ -29,9 +35,19 @@ export const NEWTON_LESSON: Lesson = {
     { term: "Net force", def: "The total of all forces acting on ONE object." },
   ],
   misconceptions: [
-    { myth: "Action and reaction cancel out, so nothing moves.", truth: "They act on different objects, so they can't cancel. Only forces on the same object add up." },
-    { myth: "The bigger object pushes harder.", truth: "The forces are always equal. The lighter object just accelerates more." },
-    { myth: "Moving things need a constant force to keep moving.", truth: "Without friction, they'd keep moving forever. Force changes motion." },
+    {
+      myth: "Action and reaction cancel out, so nothing moves.",
+      truth:
+        "They act on different objects, so they can't cancel. Only forces on the same object add up.",
+    },
+    {
+      myth: "The bigger object pushes harder.",
+      truth: "The forces are always equal. The lighter object just accelerates more.",
+    },
+    {
+      myth: "Moving things need a constant force to keep moving.",
+      truth: "Without friction, they'd keep moving forever. Force changes motion.",
+    },
   ],
   diagram: "force-pair",
 };
@@ -41,8 +57,23 @@ export const getLesson = (topicTitle: string, id: string): Lesson =>
     ? NEWTON_LESSON
     : {
         summary: `${topicTitle} is a big idea that's easiest to understand by breaking it into its main parts, linking each part to something you've seen in everyday life, and checking which common beliefs about it are wrong. Read the key points below, then try to explain it as if to a curious 10-year-old.`,
-        objectives: [`Describe what ${topicTitle} is in one sentence`, "Explain the main cause-and-effect at work", "Give a real-world example", "Spot one common misconception"],
-        examples: [{ title: "Everyday life", text: `Where would you notice ${topicTitle} at home or outside?` }],
+        objectives: [
+          `Describe what ${topicTitle} is in one sentence`,
+          "Explain the main cause-and-effect at work",
+          "Give a real-world example",
+          "Spot one common misconception",
+        ],
+        examples: [
+          {
+            title: "Everyday life",
+            text: `Where would you notice ${topicTitle} at home or outside?`,
+          },
+        ],
         terms: [{ term: "Key idea", def: `The core principle behind ${topicTitle}.` }],
-        misconceptions: [{ myth: "It's too complicated to explain simply.", truth: "If you understand it, you can explain it with an everyday example." }],
+        misconceptions: [
+          {
+            myth: "It's too complicated to explain simply.",
+            truth: "If you understand it, you can explain it with an everyday example.",
+          },
+        ],
       };
