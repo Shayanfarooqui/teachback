@@ -14,5 +14,10 @@ export interface ConversationService {
 /** Scores a transcript. Mock now; FastAPI backend later. */
 export interface AssessmentService {
   readonly mode: "simulated" | "live";
-  assess(topicId: string, attempt: number, transcript: Turn[]): Promise<Report>;
+  assess(
+    topicId: string,
+    attempt: number,
+    transcript: Turn[],
+    conversationId?: string,
+  ): Promise<Report>;
 }
