@@ -3,6 +3,14 @@
 > Part of [PLAN.md](../PLAN.md). Read the whole overview. You're the person who knows whether we're on track.
 > **No coding needed.** You work in Chrome, the ElevenLabs dashboard (alongside Amin), a shared Doc and GitHub Issues. To run the app, ask Shayan to help you once with `npm install` and `npm run dev`.
 
+## Start here
+- **Read first:** `TEAM_RULES.md` and `PLAN.md` (especially the PR table in §4), then this file.
+- **Your PRs** (both docs only, made in GitHub's web editor):
+  - #7 `aamir/test-checklist`: `docs/test-checklist.md`
+  - #8 `aamir/backlog`: `docs/backlog.md`
+- **How to open them:** in GitHub, click **Add file → Create new file**, type the path (such as `docs/test-checklist.md`) and write the content. When you commit, pick **Create a new branch for this commit and start a pull request**, and name the branch as above. `main` is protected, so committing straight to it won't work.
+- **Bugs** go in GitHub Issues, not PRs. Assign each to its owner.
+
 ## Your role
 - **Run the plan.** Lead the kickoff, keep time and call the checkpoints.
 - **Baseline test:** record exactly how the app behaves *before* Lovable is removed, so we can prove nothing broke.
