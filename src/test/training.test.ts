@@ -27,7 +27,14 @@ describe("training checkpoints", () => {
     expect(checkpointPassed(step, 2)).toBe(false);
   });
   it("provides valid checkpoints for every world-map topic", () => {
-    for (const topic of ["newtons-laws", "photosynthesis", "electricity", "greenhouse", "energy", "solar"]) {
+    for (const topic of [
+      "newtons-laws",
+      "photosynthesis",
+      "electricity",
+      "greenhouse",
+      "energy",
+      "solar",
+    ]) {
       const steps = getTraining(topic, topic);
       expect(steps.length).toBeGreaterThan(0);
       for (const step of steps) expect(step.choices[step.correct]).toBeDefined();

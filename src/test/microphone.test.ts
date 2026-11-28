@@ -15,6 +15,8 @@ describe("microphone startup errors", () => {
   });
 
   it("preserves unexpected startup error details", () => {
-    expect(microphoneErrorMessage(new Error("Voice network setup timed out"))).toBe("Voice network setup timed out");
+    expect(microphoneErrorMessage(new Error("Voice network setup timed out"))).toBe(
+      "Voice network setup timed out",
+    );
   });
 });

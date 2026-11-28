@@ -45,7 +45,7 @@ const REQUIRED_FIELDS = [
 ] as const;
 
 type AssessmentResult = { report: Report | null; error?: string };
-type ConversationGetter = (conversationId: string) => Promise<unknown>;
+type ConversationGetter = (conversationId: string, timeoutMs: number) => Promise<unknown>;
 type DataCollectionResult = { name?: unknown; value?: unknown };
 
 export interface ConversationAssessmentOptions {
@@ -56,6 +56,17 @@ export interface ConversationAssessmentOptions {
 }
 
 const clamp = (n: number) => Math.max(0, Math.min(100, Math.round(n)));
+
+function uniqueConceptId(requestedId: string, index: number, usedIds: Set<string>): string {
+  const base = requestedId.trim() || `c${index}`;
+  let id = base;
+  let suffix = 1;
+  while (usedIds.has(id)) {
+    id = `${base}-${suffix}`;
+    suffix += 1;
+  }
+  return id;
+}
 
 function parseJsonField<T>(value: unknown, schema: z.ZodType<T>): T {
   if (typeof value !== "string") throw new Error("Expected a JSON string analysis field");
@@ -102,8 +113,7 @@ export function analysisToReport(analysis: unknown): Report {
   const rawConcepts = parseJsonField(fields["concepts"], conceptsSchema);
   const usedIds = new Set<string>();
   const concepts = rawConcepts.map((concept, index) => {
-    const requestedId = concept.id.trim();
-    const id = requestedId && !usedIds.has(requestedId) ? requestedId : `c${index}`;
+    const id = uniqueConceptId(concept.id, index, usedIds);
     usedIds.add(id);
     return { ...concept, id, x: POS[index]![0], y: POS[index]![1] };
   });
@@ -129,9 +139,12 @@ export function analysisToReport(analysis: unknown): Report {
   };
 }
 
-async function getConversation(conversationId: string): Promise<unknown> {
+async function getConversation(conversationId: string, timeoutMs: number): Promise<unknown> {
   const { getElevenLabsClient } = await import("./elevenlabs.server");
-  return getElevenLabsClient().conversationalAi.conversations.get(conversationId);
+  return getElevenLabsClient().conversationalAi.conversations.get(conversationId, undefined, {
+    timeoutInSeconds: Math.max(timeoutMs / 1_000, 0.001),
+    maxRetries: 0,
+  });
 }
 
 const defaultWait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -152,9 +165,13 @@ export async function assessConversation(
 
   try {
     while (true) {
+      const remainingMs = deadline - Date.now();
+      if (remainingMs <= 0) {
+        return { report: null, error: "ElevenLabs analysis timed out — showing a sample report." };
+      }
       const conversation = z
         .object({ status: z.string(), analysis: z.unknown().optional() })
-        .parse(await fetchConversation(conversationId));
+        .parse(await fetchConversation(conversationId, remainingMs));
       if (conversation.status === "failed") {
         return { report: null, error: "ElevenLabs analysis failed — showing a sample report." };
       }
@@ -168,9 +185,6 @@ export async function assessConversation(
             error: "ElevenLabs returned invalid analysis — showing a sample report.",
           };
         }
-      }
-      if (Date.now() >= deadline) {
-        return { report: null, error: "ElevenLabs analysis timed out — showing a sample report." };
       }
       await wait(Math.min(pollIntervalMs, Math.max(0, deadline - Date.now())));
     }

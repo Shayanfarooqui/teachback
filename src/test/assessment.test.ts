@@ -66,6 +66,22 @@ describe("ElevenLabs assessment mapping", () => {
     ]);
   });
 
+  it("keeps concept IDs unique when analysis returns duplicates", () => {
+    const duplicateConcepts = concepts.map((concept, index) => ({
+      ...concept,
+      id: index < 2 ? "c1" : concept.id,
+    }));
+    const duplicateAnalysis = {
+      dataCollectionResults: {
+        ...analysis.dataCollectionResults,
+        concepts: { name: "concepts", value: JSON.stringify(duplicateConcepts) },
+      },
+    };
+    const ids = analysisToReport(duplicateAnalysis).concepts.map(({ id }) => id);
+    expect(ids).toEqual(["c1", "c1-1", "third", "fourth", "fifth", "sixth"]);
+    expect(new Set(ids)).toHaveLength(6);
+  });
+
   it("falls back immediately when there is no conversation ID", async () => {
     const getConversation = vi.fn();
     const result = await assessConversation(undefined, { getConversation });
@@ -93,5 +109,16 @@ describe("ElevenLabs assessment mapping", () => {
     });
     expect(getConversation).toHaveBeenCalledTimes(2);
     expect(result.report?.overall).toBe(85);
+  });
+
+  it("passes the remaining timeout to every conversation request", async () => {
+    const getConversation = vi.fn(async (_conversationId: string, timeoutMs: number) => {
+      expect(timeoutMs).toBeGreaterThan(0);
+      expect(timeoutMs).toBeLessThanOrEqual(30_000);
+      return { status: "done", analysis };
+    });
+    const result = await assessConversation("conv-1", { getConversation });
+    expect(result.report?.overall).toBe(85);
+    expect(getConversation).toHaveBeenCalledTimes(1);
   });
 });
