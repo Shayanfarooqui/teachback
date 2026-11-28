@@ -99,6 +99,8 @@ Nothing else in the code's interfaces changes. These two are needed because post
 - `use-live-voice.ts` also returns `conversationId`.
 - `AssessmentService.assess(topicId, attempt, transcript, conversationId?)` takes an **optional** `conversationId`. If there isn't one (typed or demo session), it returns the sample report, as it does today.
 
+The one line that connects them (passing `voice.conversationId` into `assessment.assess()` in `teach.$topic.tsx`) is added by **Shayan after both PRs merge**, so Amin and Ebrahim never depend on each other's code.
+
 ---
 
 ## 4. Team
@@ -124,12 +126,12 @@ Nothing else in the code's interfaces changes. These two are needed because post
 
 | Time | Shayan | Amin | Ebrahim | Aamir |
 |---|---|---|---|---|
-| **0:00–0:20** | Set up the branches; help Aamir run the app | Check ElevenLabs access; share keys | Read `assess.functions.ts` and the `Report` type | **Kickoff**; start the baseline test of the current app |
+| **0:00–0:20** | Set up the branches; help Aamir run the app | Check ElevenLabs access; share keys | **PR: add `@elevenlabs/react` only** (merges first); read `assess.functions.ts` and the `Report` type | **Kickoff**; start the baseline test of the current app |
 | 0:20–0:50 | **Remove the Lovable build, config and files** | Create the 4 character agents | Configure the analysis fields on the agents (with Amin) | Finish the baseline; pick voices with Amin |
 | **0:50 checkpoint** | Merge platform cleanup; everyone rebases | | | Call the checkpoint |
 | 0:50–1:50 | README, `.env.example`, package cleanup | New insides for `live-relay.server.ts` and `use-live-voice.ts` | New insides for `assess.functions.ts`; mapping tests | Regression checklist; review the persona and scoring prompts |
 | **1:50 checkpoint** | A voice call works end to end | | | **Test run #1**, file issues |
-| 1:50–2:30 | Merge, integrate, fix bugs | Fix voice bugs | Wire `conversationId` into Finish; fix scoring bugs | Re-test fixes; write the Later backlog |
+| 1:50–2:30 | Merge; wire `conversationId` into Finish; integrate, fix bugs | Fix voice bugs | Fix scoring bugs | Re-test fixes; write the Later backlog |
 | **2:30 code freeze** | | | | **Test run #2**, approve the freeze |
 | 2:30–3:00 | Final merge to `main` | Bug fixes only | Bug fixes only | Demo run-through; present the Later backlog to the team |
 
@@ -173,3 +175,8 @@ Discuss these once the definition of done is met. Aamir keeps the backlog in [pl
 | 2026-11-28 | `AGENTS.md` is out of scope | A teammate maintains it separately |
 | 2026-11-28 | Roles: Shayan platform, Amin voice, Ebrahim scoring, Aamir planning and testing | Aamir has no AI coding agent |
 | 2026-11-28 | No Lovable link to disconnect | The `AB-Repo` org has no Lovable GitHub App and no webhooks; the code was uploaded by hand |
+| 2026-11-28 | `TEAM_RULES.md` is the single source for git and ownership rules; `plans/coordination.md` deleted | It contradicted `TEAM_RULES.md` on rebasing, branch names and read order |
+| 2026-11-28 | Shayan wires `voice.conversationId` into `teach.$topic.tsx` after the voice and scoring PRs both merge | Removes the code dependency between Amin and Ebrahim |
+| 2026-11-28 | Ebrahim adds `@elevenlabs/react` in a dependency-only PR that merges first | One early lockfile change instead of parallel `package.json` edits |
+| 2026-11-28 | Amin may add `src/lib/live-session.functions.ts` | Browser code can't import `*.server.ts`; matches the `assess.functions.ts` pattern |
+| 2026-11-28 | Scoring docs go in `docs/scoring-analysis.md`, not a section of `docs/agent-config.md` | Two branches creating the same new file would conflict |
