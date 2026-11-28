@@ -26,7 +26,10 @@ All other `AGENTS.md` rules still apply: service boundaries, server-side voice c
 - **Never force-push, rebase pushed commits, amend pushed commits or rewrite history.**
 - Branch from the latest `origin/main`, named `<human>/<short-task>`, for example `amin/elevenlabs-voice`.
 - One task per branch and per pull request. Push only your branch. Shayan merges pull requests into `main`.
-- Before opening a pull request, rebase on the latest `origin/main`, which isn't pushed yet, so rebasing is allowed.
+- Before opening a pull request, bring your branch up to date with the latest `origin/main`:
+  - **Not pushed yet:** rebase on `origin/main`.
+  - **Already pushed** (for example, an open PR when `main` moves): `git merge origin/main` into your branch. Never rebase a pushed branch, because that needs a force-push.
+- The full list of pull requests, their branches, files and merge order is in `PLAN.md` §4.
 - Write commit messages that say *what* changed and *why*, in the imperative mood: "Replace Lovable relay with ElevenLabs session".
 
 ## 3. File ownership

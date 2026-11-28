@@ -3,6 +3,20 @@
 > Part of [PLAN.md](../PLAN.md). Read the Goal and §2–§3 first.
 > You use an AI coding agent.
 
+## Start here
+- **Read first:** `TEAM_RULES.md`, `PLAN.md` (especially the PR table in §4), this file, then `AGENTS.md`.
+- **Your PR:** #4 `amin/elevenlabs-voice`. Branch from `origin/main` after Shayan's #2 merges at 0:50. You can do the dashboard work before then; it needs no branch.
+- **Bug fixes** after test runs go on new branches such as `amin/fix-<short-name>`.
+- **Prompt for your agent:**
+  ```text
+  Read TEAM_RULES.md, PLAN.md, plans/amin.md and AGENTS.md, in that order.
+  You are working for Amin. Work on branch amin/elevenlabs-voice from the latest
+  origin/main. Do the tasks in plans/amin.md, editing only the files listed
+  there. Don't edit package.json or any page. Stop and ask if anything needs
+  another person's file. When done, run npm test, npm run lint and npm run
+  build, and report exactly what you ran and the results.
+  ```
+
 ## Your role
 Replace the Lovable voice relay with ElevenLabs Agents, so that talking to Pip, Bram, Sylva and Orion works **the same as today**:
 - same characters, personalities and greetings

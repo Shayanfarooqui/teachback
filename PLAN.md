@@ -112,6 +112,22 @@ The one line that connects them (passing `voice.conversationId` into `assessment
 | **Ebrahim** | Scoring: replaces Lovable scoring with ElevenLabs post-call analysis | [plans/ebrahim.md](plans/ebrahim.md) | Yes |
 | **Aamir** | Planning & testing: baseline test, regression checklist, voices and prompts review, test runs, the "Later" backlog | [plans/aamir.md](plans/aamir.md) | No |
 
+### Every pull request, in merge order
+Each PR has one owner and touches only that owner's files, so no two PRs edit the same file at the same time. Shayan reviews and merges every PR.
+
+| # | Owner | Branch | Files | Merge after | Target |
+|---|---|---|---|---|---|
+| 1 | Ebrahim | `ebrahim/elevenlabs-react` | `package.json`, `package-lock.json` (adds `@elevenlabs/react` only) | — (first) | 0:20 |
+| 2 | Shayan | `shayan/remove-lovable` | `server.ts`, `start.ts`, `__root.tsx`, `vite.config.ts`, `live-vite-plugin.ts` (delete), `lovable-error-reporting.ts` (delete), `.lovable/` (delete), `README.md`, `package.json` (removes `ws`, `@types/ws`) | #1 | 0:50 |
+| 3 | Shayan | `shayan/env-and-readme` | `.env.example` (new), `README.md`, `bun.lock` (optional delete) | #2 | 1:50 |
+| 4 | Amin | `amin/elevenlabs-voice` | `live-relay.server.ts`, `live-session.functions.ts` (new), `use-live-voice.ts`, `character-voices.test.ts`, `microphone.test.ts`, `docs/agent-config.md` (new) | #2 | 1:50 |
+| 5 | Ebrahim | `ebrahim/elevenlabs-scoring` | `assess.functions.ts`, `live-assessment.ts`, `types.ts`, `assessment.test.ts` (new), `docs/scoring-analysis.md` (new) | #1 | 1:50 |
+| 6 | Shayan | `shayan/wire-conversation-id` | `teach.$topic.tsx` (one line), `package.json` (removes `ai`, `@ai-sdk/openai`) | #4 and #5 | 2:15 |
+| 7 | Aamir | `aamir/test-checklist` | `docs/test-checklist.md` (new) | anytime | 1:50 |
+| 8 | Aamir | `aamir/backlog` | `docs/backlog.md` (new) | anytime | 2:30 |
+
+#4 and #5 can merge in either order. Bug fixes after test runs go on a new branch from the owner, such as `amin/fix-mute`, touching only that owner's files.
+
 ### Team rules
 - **Never force-push or rewrite `main`.** Work on short-lived branches and merge through PRs, which Shayan merges.
 - **Everyone uses npm.**
@@ -128,7 +144,7 @@ The one line that connects them (passing `voice.conversationId` into `assessment
 |---|---|---|---|---|
 | **0:00–0:20** | Set up the branches; help Aamir run the app | Check ElevenLabs access; share keys | **PR: add `@elevenlabs/react` only** (merges first); read `assess.functions.ts` and the `Report` type | **Kickoff**; start the baseline test of the current app |
 | 0:20–0:50 | **Remove the Lovable build, config and files** | Create the 4 character agents | Configure the analysis fields on the agents (with Amin) | Finish the baseline; pick voices with Amin |
-| **0:50 checkpoint** | Merge platform cleanup; everyone rebases | | | Call the checkpoint |
+| **0:50 checkpoint** | Merge platform cleanup; everyone updates from `origin/main` | | | Call the checkpoint |
 | 0:50–1:50 | README, `.env.example`, package cleanup | New insides for `live-relay.server.ts` and `use-live-voice.ts` | New insides for `assess.functions.ts`; mapping tests | Regression checklist; review the persona and scoring prompts |
 | **1:50 checkpoint** | A voice call works end to end | | | **Test run #1**, file issues |
 | 1:50–2:30 | Merge; wire `conversationId` into Finish; integrate, fix bugs | Fix voice bugs | Fix scoring bugs | Re-test fixes; write the Later backlog |

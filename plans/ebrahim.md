@@ -3,6 +3,23 @@
 > Part of [PLAN.md](../PLAN.md). Read the Goal and §2–§3 first.
 > You use an AI coding agent.
 
+## Start here
+- **Read first:** `TEAM_RULES.md`, `PLAN.md` (especially the PR table in §4), this file, then `AGENTS.md`.
+- **Your PRs:**
+  - #1 `ebrahim/elevenlabs-react`: adds `@elevenlabs/react` only. Open it by 0:20; it merges before everything else.
+  - #5 `ebrahim/elevenlabs-scoring`: the scoring rewrite. Branch from `origin/main` after #1 merges.
+- **Bug fixes** after test runs go on new branches such as `ebrahim/fix-<short-name>`.
+- **Prompt for your agent:**
+  ```text
+  Read TEAM_RULES.md, PLAN.md, plans/ebrahim.md and AGENTS.md, in that order.
+  You are working for Ebrahim. Work on branch <branch> from the latest
+  origin/main. Do the tasks in plans/ebrahim.md for that branch only, editing
+  only the files PLAN.md §4 lists for that PR. Don't edit teach.$topic.tsx.
+  Stop and ask if anything needs another person's file. When done, run
+  npm test, npm run lint and npm run build, and report exactly what you ran
+  and the results.
+  ```
+
 ## Your role
 Replace the Lovable-gateway scoring with **ElevenLabs post-call analysis**, so **Finish** after a voice call still produces the same `Report`. The report page, review page and progress page must not need any changes.
 
