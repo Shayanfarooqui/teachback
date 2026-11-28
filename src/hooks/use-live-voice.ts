@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { Conversation, type VoiceConversation } from "@elevenlabs/react";
+import { startLiveSession } from "@/lib/live-session.functions";
+
 export type LiveEvent = {
   type: string;
   reason?: string;
@@ -13,6 +16,7 @@ export type LiveEvent = {
 type LiveState = {
   status: "idle" | "connecting" | "connected" | "stopping" | "closed";
   error: string | null;
+  conversationId: string | null;
   hasConnected: boolean;
   finalized: boolean | null;
   muted: boolean;
@@ -25,6 +29,7 @@ type LiveState = {
 const initialState: LiveState = {
   status: "idle",
   error: null,
+  conversationId: null,
   hasConnected: false,
   finalized: null,
   muted: false,
@@ -65,6 +70,7 @@ export function useLiveVoice(
     onEvent?: (event: LiveEvent) => void | Promise<void>;
   } = {},
 ) {
+  // Kept for the existing page contract; the SDK owns its playback elements.
   const audioRef = useRef<HTMLAudioElement>(null);
   const controller = useRef<ReturnType<typeof createLiveVoice> | null>(null);
   const mounted = useRef(false);
@@ -86,435 +92,256 @@ export function useLiveVoice(
 
   const start = useCallback(() => {
     if (!mounted.current || controller.current) return;
-    const audio = audioRef.current;
-    if (!audio) {
-      setCall((previous) => ({ ...previous, error: "Voice playback is not mounted." }));
-      return;
-    }
-    let endpoint: URL;
-    try {
-      endpoint = new URL(latest.current.url ?? "/api/live", window.location.href);
-      if (endpoint.protocol === "https:") endpoint.protocol = "wss:";
-      if (endpoint.protocol === "http:") endpoint.protocol = "ws:";
-    } catch {
-      setCall((previous) => ({ ...previous, error: "Invalid voice connection URL." }));
-      return;
-    }
     const voice = createLiveVoice({
-      url: endpoint.href,
-      audio,
+      url: latest.current.url ?? "/api/live",
+      update(update) {
+        if (mounted.current && controller.current === voice) {
+          setCall((previous) => ({ ...previous, ...update }));
+        }
+      },
       onEvent(event) {
         if (!mounted.current || controller.current !== voice) return;
-        if (event.type === "app.connected") {
-          setCall((previous) => ({ ...previous, status: "connected", hasConnected: true }));
-        } else if (event.type === "app.stopping") {
-          setCall((previous) => ({ ...previous, status: "stopping", playbackBlocked: false }));
-        } else if (event.type === "app.closed") {
-          controller.current = null;
-          setCall((previous) => ({
-            ...previous,
-            status: "closed",
-            muted: false,
-            playbackBlocked: false,
-            microphoneLabel: null,
-            inputLevel: 0,
-            inputDetected: false,
-            finalized: event.finalized === true,
-          }));
-        } else if (event.type === "app.microphone.ready") {
-          const label = typeof event["label"] === "string" ? event["label"] : null;
-          setCall((previous) => ({
-            ...previous,
-            microphoneLabel: label,
-            inputLevel: 0,
-            inputDetected: false,
-          }));
-        } else if (event.type === "app.microphone.level") {
-          const level =
-            typeof event["level"] === "number" ? Math.max(0, Math.min(1, event["level"])) : 0;
-          setCall((previous) => ({
-            ...previous,
-            inputLevel: level,
-            inputDetected: previous.inputDetected || level >= 0.03,
-          }));
-        } else if (event.type === "app.playback.blocked" || event.type === "app.playback.resumed") {
-          setCall((previous) => ({
-            ...previous,
-            playbackBlocked: event.type === "app.playback.blocked",
-          }));
-        } else if (["app.error", "gateway.error", "error"].includes(event.type)) {
-          setCall((previous) => ({
-            ...previous,
-            error: event.error?.message ?? "Voice request failed.",
-          }));
-        }
         try {
-          void Promise.resolve(latest.current.onEvent?.(event)).catch((error) => {
-            console.error("Live UI event handler failed", error);
+          void Promise.resolve(latest.current.onEvent?.(event)).catch(() => {
+            console.error("Voice screen could not process a conversation update");
           });
-        } catch (error) {
-          console.error("Live UI event handler failed", error);
+        } catch {
+          console.error("Voice screen could not process a conversation update");
         }
+      },
+      onClosed() {
+        if (controller.current === voice) controller.current = null;
       },
     });
     controller.current = voice;
     setCall({ ...initialState, status: "connecting" });
     void voice.start();
   }, []);
-
   const stop = useCallback(() => {
     controller.current?.stop();
   }, []);
   const setMuted = useCallback((muted: boolean) => {
-    if (controller.current?.setMuted(muted)) setCall((previous) => ({ ...previous, muted }));
+    controller.current?.setMuted(muted);
   }, []);
   const resumePlayback = useCallback(() => {
     void controller.current?.resumePlayback();
   }, []);
-
   return { ...call, audioRef, start, stop, setMuted, resumePlayback };
 }
 
-type LiveOptions = {
+function createLiveVoice(options: {
   url: string;
-  audio: HTMLAudioElement;
+  update: (state: Partial<LiveState>) => void;
   onEvent: (event: LiveEvent) => void;
-};
-
-function createLiveVoice(options: LiveOptions) {
-  let state: "idle" | "starting" | "active" | "stopping" | "closed" = "idle";
-  let socket: WebSocket | undefined;
-  let peer: RTCPeerConnection | undefined;
-  let channel: RTCDataChannel | undefined;
-  let microphone: MediaStream | undefined;
-  let playback: MediaStream | undefined;
-  let microphoneMonitor: ReturnType<typeof setInterval> | undefined;
-  let audioContext: AudioContext | undefined;
-  let microphoneSource: MediaStreamAudioSourceNode | undefined;
-  let heartbeat: ReturnType<typeof setInterval> | undefined;
-  let deadline: ReturnType<typeof setTimeout> | undefined;
-  let cancelGathering: (() => void) | undefined;
-  let lastAck = 0;
-  let lastHeartbeat = 0;
-  let answerReceived = false;
-  let finalized = false;
+  onClosed: () => void;
+}) {
+  let state: "starting" | "active" | "stopping" | "closed" = "starting";
+  let session: VoiceConversation | undefined;
+  let starting = true;
+  let connected = false;
+  let failed = false;
   let muted = false;
+  let inputDetected = false;
+  let monitor: ReturnType<typeof setInterval> | undefined;
+  const audioElements = new Set<HTMLAudioElement>();
+  const received = new Set<string>();
+  let audioObserver: MutationObserver | undefined;
 
-  function starting() {
-    return state === "starting";
-  }
-
-  function send(event: object) {
-    if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(event));
-  }
-
-  function stopAudio() {
-    clearInterval(microphoneMonitor);
-    microphoneMonitor = undefined;
-    microphoneSource?.disconnect();
-    microphoneSource = undefined;
-    if (audioContext && audioContext.state !== "closed")
-      void audioContext.close().catch(() => undefined);
-    audioContext = undefined;
-    microphone?.getTracks().forEach((track) => track.stop());
-    if (playback && options.audio.srcObject === playback) {
-      options.audio.pause();
-      options.audio.srcObject = null;
-    }
+  function isActive() {
+    return state === "active";
   }
 
   function release() {
     if (state === "closed") return;
     state = "closed";
-    clearInterval(heartbeat);
-    clearTimeout(deadline);
-    cancelGathering?.();
+    clearInterval(monitor);
+    audioObserver?.disconnect();
+    audioElements.clear();
     window.removeEventListener("pagehide", stop);
-    stopAudio();
-    channel?.close();
-    peer?.close();
-    socket?.close();
-    options.onEvent({ type: "app.closed", finalized });
+    options.update({
+      status: "closed",
+      muted: false,
+      playbackBlocked: false,
+      microphoneLabel: null,
+      inputLevel: 0,
+      inputDetected: false,
+      finalized: connected && !failed,
+    });
+    options.onEvent({ type: "app.closed", finalized: connected && !failed });
+    options.onClosed();
+  }
+
+  async function endSession() {
+    try {
+      await session?.endSession();
+    } catch {
+      failed = true;
+      options.update({
+        error: "Could not finish closing the voice call. Reload the page before retrying.",
+      });
+    } finally {
+      if (!starting) release();
+    }
   }
 
   function stop() {
-    if (state === "stopping" || state === "closed") return;
+    if (state === "closed" || state === "stopping") return;
     state = "stopping";
-    try {
-      send({ type: "session.close" });
-    } catch {
-      return release();
-    }
-    stopAudio();
-    cancelGathering?.();
-    clearInterval(heartbeat);
-    clearTimeout(deadline);
-    deadline = setTimeout(release, 15_000);
+    clearInterval(monitor);
+    options.update({ status: "stopping", playbackBlocked: false, inputLevel: 0 });
     options.onEvent({ type: "app.stopping" });
-    if (!socket || socket.readyState !== WebSocket.OPEN) release();
-  }
-
-  function setMuted(value: boolean) {
-    if (state !== "starting" && state !== "active") return false;
-    muted = value;
-    microphone?.getAudioTracks().forEach((track) => {
-      track.enabled = !muted;
-    });
-    return true;
-  }
-
-  function monitorMicrophone(stream: MediaStream) {
-    const track = stream.getAudioTracks()[0];
-    options.onEvent({ type: "app.microphone.ready", label: track?.label || "Default microphone" });
-    try {
-      const context = new AudioContext();
-      const analyser = context.createAnalyser();
-      analyser.fftSize = 256;
-      analyser.smoothingTimeConstant = 0.65;
-      const samples = new Uint8Array(analyser.fftSize);
-      audioContext = context;
-      microphoneSource = context.createMediaStreamSource(stream);
-      microphoneSource.connect(analyser);
-      let previousLevel = -1;
-      microphoneMonitor = setInterval(() => {
-        if (state !== "starting" && state !== "active") return;
-        analyser.getByteTimeDomainData(samples);
-        let energy = 0;
-        for (const sample of samples) {
-          const centered = (sample - 128) / 128;
-          energy += centered * centered;
-        }
-        const level = Math.min(1, Math.sqrt(energy / samples.length) * 8);
-        if (Math.abs(level - previousLevel) >= 0.02 || level >= 0.03 !== previousLevel >= 0.03) {
-          previousLevel = level;
-          options.onEvent({ type: "app.microphone.level", level });
-        }
-      }, 100);
-      void context.resume().catch(() => undefined);
-    } catch {
-      // The call still works if this browser cannot provide a visual input meter.
-      options.onEvent({ type: "app.microphone.level", level: 0 });
-    }
-  }
-
-  async function resumePlayback() {
-    if ((state !== "starting" && state !== "active") || !options.audio.srcObject) return;
-    try {
-      await options.audio.play();
-      if (state === "starting" || state === "active")
-        options.onEvent({ type: "app.playback.resumed" });
-    } catch {
-      if (state === "starting" || state === "active")
-        options.onEvent({ type: "app.playback.blocked" });
-    }
+    void endSession();
   }
 
   function fail(message: string) {
-    if (state === "stopping" || state === "closed") return;
+    if (state === "closed" || state === "stopping") return;
+    failed = true;
+    options.update({ error: message });
     options.onEvent({ type: "app.error", error: { message } });
     stop();
   }
 
-  function reportUnexpectedClosure(reason?: string) {
-    if (state === "stopping" || state === "closed") return;
-    const messages: Record<string, string> = {
-      startup_timeout: "Voice startup timed out. Start a new call to retry.",
-      initial_heartbeat_timeout: "Voice media did not connect. Start a new call to retry.",
-      heartbeat_timeout: "Voice connection was lost. Start a new call to retry.",
-      gateway_shutdown: "The voice service restarted. Start a new call to reconnect.",
-      inactivity_timeout: "The voice call ended after inactivity.",
-      duration_limit: "The voice call reached its duration limit. Start a new call to continue.",
-    };
-    options.onEvent({
-      type: "app.error",
-      error: {
-        message:
-          messages[reason ?? ""] ?? "The voice call ended unexpectedly. Start a new call to retry.",
-      },
-    });
-  }
-
-  function mediaReady() {
-    return peer?.connectionState === "connected" && channel?.readyState === "open";
-  }
-
-  function pulse() {
+  async function resumePlayback() {
     if (state !== "active") return;
-    if (Date.now() - lastAck >= 5000) return fail("Voice control connection lost");
-    if (Date.now() - lastHeartbeat >= 5000) return fail("Voice media connection lost");
-    if (!mediaReady()) return;
     try {
-      send({ type: "gateway.heartbeat" });
-      lastHeartbeat = Date.now();
+      await Promise.all([...audioElements].map((element) => element.play()));
+      if (state === "active") options.update({ playbackBlocked: false });
     } catch {
-      fail("Voice control connection failed");
+      if (state === "active") options.update({ playbackBlocked: true });
     }
   }
 
-  function activate() {
-    if (!answerReceived || !mediaReady()) return;
-    if (starting()) {
-      state = "active";
-      clearTimeout(deadline);
-      lastAck = Date.now();
-      lastHeartbeat = Date.now();
-      heartbeat = setInterval(pulse, 1000);
-      pulse();
-      if (state !== "active") return;
-      send({ type: "app.ready" });
-      options.onEvent({ type: "app.connected" });
-    } else pulse();
-  }
-
-  async function applyAnswer(event: LiveEvent) {
-    if (!starting() || !peer) return;
-    if (answerReceived || event.transport?.type !== "webrtc" || !event.transport.sdp) {
-      throw new Error("Invalid voice session answer");
+  function setMuted(value: boolean) {
+    if (state !== "active" || !session) return;
+    try {
+      session.setMicMuted(value);
+      muted = value;
+      options.update({ muted, ...(muted ? { inputLevel: 0 } : {}) });
+    } catch {
+      fail("Could not change the microphone state. End the call and retry.");
     }
-    answerReceived = true;
-    clearTimeout(deadline);
-    deadline = setTimeout(
-      () => fail("Voice media did not connect within 12 seconds. Start a new call to retry."),
-      12_000,
-    );
-    await peer.setRemoteDescription({ type: "answer", sdp: event.transport.sdp });
-    activate();
-  }
-
-  async function gatherCandidates(connection: RTCPeerConnection) {
-    if (connection.iceGatheringState === "complete") return;
-    await new Promise<void>((resolve, reject) => {
-      const timeout = setTimeout(() => finish(new Error("Voice network setup timed out")), 10_000);
-      function finish(error?: Error) {
-        clearTimeout(timeout);
-        connection.removeEventListener("icegatheringstatechange", changed);
-        cancelGathering = undefined;
-        if (error) reject(error);
-        else resolve();
-      }
-      function changed() {
-        if (connection.iceGatheringState === "complete") finish();
-      }
-      cancelGathering = () => finish(new Error("Call ended"));
-      connection.addEventListener("icegatheringstatechange", changed);
-      changed();
-    });
   }
 
   async function start() {
-    if (state !== "idle") return;
-    state = "starting";
     window.addEventListener("pagehide", stop);
     try {
-      let stream: MediaStream;
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true,
-            channelCount: 1,
-          },
-        });
-      } catch (error) {
-        throw new Error(microphoneErrorMessage(error));
-      }
-      microphone = stream;
-      if (!starting()) {
-        stream.getTracks().forEach((track) => track.stop());
+      const query = new URL(options.url, window.location.href).searchParams;
+      const character = query.get("character") ?? "pip";
+      // Forward only the existing page's topic, attempt and character. Never
+      // forward caller-supplied agent IDs, voice IDs, prompts or SDK overrides.
+      const result = await startLiveSession({
+        data: {
+          topic: (query.get("topic") ?? "").slice(0, 120),
+          attempt: query.get("attempt") === "2" ? 2 : 1,
+          character,
+        },
+      });
+      if (state !== "starting") return;
+      if (!result.session) {
+        fail(result.error);
         return;
       }
-      monitorMicrophone(stream);
-      const connection = new RTCPeerConnection();
-      peer = connection;
-      for (const track of stream.getAudioTracks()) {
-        track.enabled = !muted;
-        track.addEventListener("ended", stop);
-        connection.addTrack(track, stream);
+      if (!navigator.mediaDevices?.getUserMedia) {
+        fail(
+          "Microphone access is unavailable. Open the app on localhost or HTTPS in a supported browser.",
+        );
+        return;
       }
-      connection.addEventListener("track", ({ track }) => {
-        if (state === "stopping" || state === "closed") return;
-        playback = new MediaStream([track]);
-        options.audio.srcObject = playback;
-        void resumePlayback();
-      });
-      connection.addEventListener("connectionstatechange", () => {
-        if (connection.connectionState === "failed")
-          fail("Voice media connection failed. Start a new call to retry.");
-        else if (connection.connectionState === "closed") fail("Voice media connection closed");
-        else activate();
-      });
-      channel = connection.createDataChannel("oai-events");
-      channel.addEventListener("open", activate);
-      channel.addEventListener("message", ({ data }) => {
-        try {
-          const event: LiveEvent = JSON.parse(data);
-          if (event.type === "session.started") {
-            activate();
+      // Check permission and get a friendly device label. Stop this preliminary
+      // stream immediately; ElevenLabs owns the actual call's microphone.
+      const microphone = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const label = microphone.getAudioTracks()[0]?.label || "Default microphone";
+      microphone.getTracks().forEach((track) => track.stop());
+      if (state !== "starting") return;
+      options.update({ microphoneLabel: label });
+
+      // In the locked SDK, WebRTC playback elements are added directly to body.
+      // Track just those new elements to retain the page's autoplay-retry button.
+      audioObserver = new MutationObserver((records) => {
+        for (const record of records) {
+          for (const node of record.addedNodes) {
+            if (node instanceof HTMLAudioElement && node.autoplay && node.srcObject) {
+              audioElements.add(node);
+              void node.play().catch(() => {
+                if (state === "active" || state === "starting")
+                  options.update({ playbackBlocked: true });
+              });
+            }
           }
-        } catch {
-          fail("Invalid voice session event");
         }
       });
-      channel.addEventListener("error", () => fail("Voice media connection failed"));
-      channel.addEventListener("close", stop);
-      await connection.setLocalDescription(await connection.createOffer());
-      if (!starting()) return;
-      await gatherCandidates(connection);
-      if (!starting()) return;
-      const sdp = connection.localDescription?.sdp;
-      if (!sdp) throw new Error("Missing voice session offer");
-      socket = new WebSocket(options.url);
-      deadline = setTimeout(() => fail("Voice session did not start"), 50_000);
-      socket.onopen = () => {
-        if (!starting()) return release();
-        send({ type: "app.start", sdp });
-      };
-      socket.onmessage = ({ data }) => {
-        try {
-          const event: LiveEvent = JSON.parse(data);
-          if (event.type === "gateway.session.created") {
-            void applyAnswer(event).catch(() => fail("Voice media negotiation failed"));
-          } else if (event.type === "session.started") {
-            activate();
-          } else if (event.type === "gateway.heartbeat.ack") {
-            lastAck = Date.now();
-          } else if (event.type === "session.closed") {
-            finalized =
-              typeof event.usage?.seconds === "number" &&
-              Number.isFinite(event.usage.seconds) &&
-              event.usage.seconds >= 0;
-            reportUnexpectedClosure(event.reason);
-            options.onEvent(event);
-            return release();
-          } else if (
-            event.type === "gateway.session.closing" ||
-            event.type === "gateway.error" ||
-            event.type === "app.error"
-          ) {
-            if (event.type === "gateway.session.closing") reportUnexpectedClosure(event.reason);
-            options.onEvent(event);
-            return stop();
-          }
-          options.onEvent(event);
-        } catch {
-          fail("Invalid voice event");
-        }
-      };
-      socket.onerror = () => fail("Voice connection failed");
-      socket.onclose = () => {
-        if (state !== "stopping" && state !== "closed") {
+      audioObserver.observe(document.body, { childList: true });
+
+      session = await Conversation.startSession({
+        conversationToken: result.session.conversationToken,
+        dynamicVariables: result.session.dynamicVariables,
+        connectionType: "webrtc",
+        textOnly: false,
+        onConversationCreated(conversation) {
+          if (conversation.type === "voice") session = conversation;
+        },
+        onConnect({ conversationId }) {
+          if (state !== "starting") return;
+          connected = true;
+          state = "active";
+          options.update({ status: "connected", hasConnected: true, conversationId });
+          options.onEvent({ type: "app.connected" });
+        },
+        onMessage({ message, role, event_id }) {
+          if (state !== "active" || !message.trim()) return;
+          const id = `${role}:${event_id}`;
+          if (received.has(id)) return;
+          received.add(id);
+          // The SDK emits whole utterances, while the existing screen appends
+          // deltas. Send each utterance once, with a separator for adjacent turns.
           options.onEvent({
-            type: "app.error",
-            error: { message: "Voice control connection closed" },
+            type:
+              role === "user"
+                ? "session.input_transcript.delta"
+                : "session.output_transcript.delta",
+            delta: `${message.trim()} `,
           });
+        },
+        onDisconnect(details) {
+          if (details.reason === "error") {
+            failed = true;
+            options.update({ error: "Voice connection was lost. Start a new call to retry." });
+          }
+          if (!starting) release();
+          else state = "stopping";
+        },
+        onError() {
+          fail(
+            "ElevenLabs could not continue the call. Check your connection and agent configuration, then retry.",
+          );
+        },
+      });
+      if (!isActive()) {
+        await endSession();
+        return;
+      }
+      monitor = setInterval(() => {
+        if (state !== "active" || !session) return;
+        let inputLevel = 0;
+        try {
+          inputLevel = muted ? 0 : session.getInputVolume();
+        } catch {
+          // An unavailable visual meter must not terminate an otherwise live call.
         }
-        release();
-      };
+        inputLevel = Number.isFinite(inputLevel) ? Math.max(0, Math.min(1, inputLevel)) : 0;
+        inputDetected ||= inputLevel >= 0.03;
+        options.update({ inputLevel, inputDetected });
+      }, 100);
     } catch (error) {
-      fail(error instanceof Error ? error.message : "Microphone startup failed");
+      fail(
+        error instanceof DOMException
+          ? microphoneErrorMessage(error)
+          : "Voice startup failed. Check your connection and ElevenLabs settings, then retry.",
+      );
+    } finally {
+      starting = false;
+      if (state !== "active") await endSession();
     }
   }
-
   return { start, stop, setMuted, resumePlayback };
 }
