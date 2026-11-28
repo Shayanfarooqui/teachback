@@ -12,7 +12,7 @@ const conceptsSchema = z
       mastery: z.enum(["understood", "partial", "missing"]),
     }),
   )
-  .length(6);
+  .max(6);
 
 const POS = [
   [50, 14],
@@ -30,18 +30,18 @@ const EDGE_POSITIONS: [number, number][] = [
   [3, 5],
   [4, 5],
 ];
-const REQUIRED_FIELDS = [
-  "overall",
-  "accuracy",
-  "clarity",
-  "depth",
-  "examples",
-  "explained",
-  "missing",
-  "misconceptions",
-  "struggles",
-  "recommendations",
-  "concepts",
+const REQUIRED_FIELDS = ["overall", "accuracy", "clarity", "depth", "examples"] as const;
+
+const scoreSchema = z.preprocess(
+  (value) => (typeof value === "string" && value.trim() ? Number(value) : value),
+  z.number(),
+);
+const conversationIdSchema = z.string().regex(/^conv_[A-Za-z0-9]{1,128}$/);
+const AGENT_ENV_NAMES = [
+  "ELEVENLABS_AGENT_PIP",
+  "ELEVENLABS_AGENT_BRAM",
+  "ELEVENLABS_AGENT_SYLVA",
+  "ELEVENLABS_AGENT_ORION",
 ] as const;
 
 type AssessmentResult = { report: Report | null; error?: string };
@@ -69,8 +69,13 @@ function uniqueConceptId(requestedId: string, index: number, usedIds: Set<string
 }
 
 function parseJsonField<T>(value: unknown, schema: z.ZodType<T>): T {
-  if (typeof value !== "string") throw new Error("Expected a JSON string analysis field");
-  return schema.parse(JSON.parse(value));
+  if (value == null) return schema.parse([]);
+  if (typeof value !== "string") return schema.parse(value);
+  const text = value
+    .trim()
+    .replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, "$1")
+    .trim();
+  return schema.parse(text ? JSON.parse(text) : []);
 }
 
 function collectFields(analysis: unknown): Record<string, unknown> {
@@ -103,11 +108,11 @@ export function analysisToReport(analysis: unknown): Report {
   const fields = collectFields(analysis);
   const scores = z
     .object({
-      overall: z.number(),
-      accuracy: z.number(),
-      clarity: z.number(),
-      depth: z.number(),
-      examples: z.number(),
+      overall: scoreSchema,
+      accuracy: scoreSchema,
+      clarity: scoreSchema,
+      depth: scoreSchema,
+      examples: scoreSchema,
     })
     .parse(fields);
   const rawConcepts = parseJsonField(fields["concepts"], conceptsSchema);
@@ -117,7 +122,7 @@ export function analysisToReport(analysis: unknown): Report {
     usedIds.add(id);
     return { ...concept, id, x: POS[index]![0], y: POS[index]![1] };
   });
-  const edges = EDGE_POSITIONS.map(
+  const edges = EDGE_POSITIONS.filter(([from, to]) => concepts[from] && concepts[to]).map(
     ([from, to]) => [concepts[from]!.id, concepts[to]!.id] as [string, string],
   );
 
@@ -157,6 +162,18 @@ export async function assessConversation(
   if (!conversationId)
     return { report: null, error: "No voice conversation to analyse — showing a sample report." };
 
+  // Reject malformed IDs before passing them into the provider's URL builder.
+  if (!conversationIdSchema.safeParse(conversationId).success)
+    return { report: null, error: "ElevenLabs analysis unavailable — showing a sample report." };
+
+  const allowedAgentIds = new Set(
+    AGENT_ENV_NAMES.map((name) => process.env[name]?.trim()).filter((id): id is string =>
+      Boolean(id),
+    ),
+  );
+  if (!allowedAgentIds.size)
+    return { report: null, error: "ElevenLabs analysis unavailable — showing a sample report." };
+
   const fetchConversation = options.getConversation ?? getConversation;
   const timeoutMs = options.timeoutMs ?? 30_000;
   const pollIntervalMs = options.pollIntervalMs ?? 1_000;
@@ -170,8 +187,13 @@ export async function assessConversation(
         return { report: null, error: "ElevenLabs analysis timed out — showing a sample report." };
       }
       const conversation = z
-        .object({ status: z.string(), analysis: z.unknown().optional() })
+        .object({ agentId: z.string(), status: z.string(), analysis: z.unknown().optional() })
         .parse(await fetchConversation(conversationId, remainingMs));
+      if (!allowedAgentIds.has(conversation.agentId))
+        return {
+          report: null,
+          error: "ElevenLabs analysis unavailable — showing a sample report.",
+        };
       if (conversation.status === "failed") {
         return { report: null, error: "ElevenLabs analysis failed — showing a sample report." };
       }
