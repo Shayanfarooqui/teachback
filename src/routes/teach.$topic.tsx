@@ -137,7 +137,12 @@ function Teach() {
   async function end() {
     setEnding(true);
     if (voiceOn) voice.stop();
-    const report = await assessment.assess(topic, attempt, turns);
+    const report = await assessment.assess(
+      topic,
+      attempt,
+      turns,
+      voice.conversationId ?? undefined,
+    );
     saveAttempt(topic, attempt, { transcript: turns, report, durationSec: secs });
     navigate({ to: "/report/$topic", params: { topic }, search: { attempt } });
   }
