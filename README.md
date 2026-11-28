@@ -1,25 +1,23 @@
-# Welcome to your Lovable project
+# TeachBack
 
-This project was built with [Lovable](https://lovable.dev).
+A voice-first learning game built on the Feynman technique: learn a topic by teaching it to a curious AI companion, see your knowledge gaps, review them, and teach it again.
 
-## Build with Lovable
+## North star
 
-Open your project in the [Lovable editor](https://lovable.dev) and keep building.
+Learners understand topics well enough to explain them clearly.
 
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: connect the project to GitHub and every change made in Lovable is committed straight to your repository.
-- **Full ownership**: this code is yours. Push to your repository and your changes sync back into Lovable, ready for your next prompt.
+**Metric:** teaching sessions that reach a knowledge-gap report each week.
 
 ## Development
 
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
+You need Node.js and npm.
 
 ```sh
-git clone <this-repository-url>
-cd <repository-name>
-npm i
+npm install
 npm run dev
 ```
+
+The dev server runs on http://localhost:8080. Other scripts: `npm test`, `npm run lint`, `npm run build`.
 
 ## Built with
 

@@ -119,7 +119,7 @@ Each PR has one owner and touches only that owner's files, so no two PRs edit th
 |---|---|---|---|---|---|
 | 1 | Ebrahim | `ebrahim/elevenlabs-react` | `package.json`, `package-lock.json` (adds `@elevenlabs/react` only) | — (first) | 0:20 |
 | 2 | Shayan | `shayan/remove-lovable` | `server.ts`, `start.ts`, `__root.tsx`, `vite.config.ts`, `live-vite-plugin.ts` (delete), `lovable-error-reporting.ts` (delete), `.lovable/` (delete), `README.md`, `package.json` (removes `ws`, `@types/ws`) | #1 | 0:50 |
-| 3 | Shayan | `shayan/env-and-readme` | `.env.example` (new), `README.md`, `bun.lock` (optional delete) | #2 | 1:50 |
+| 3 | Shayan | `shayan/env-and-readme` | `.env.example` (new), `README.md`, `bun.lock` and `bunfig.toml` (optional delete) | #2 | 1:50 |
 | 4 | Amin | `amin/elevenlabs-voice` | `live-relay.server.ts`, `live-session.functions.ts` (new), `use-live-voice.ts`, `character-voices.test.ts`, `microphone.test.ts`, `docs/agent-config.md` (new) | #2 | 1:50 |
 | 5 | Ebrahim | `ebrahim/elevenlabs-scoring` | `assess.functions.ts`, `live-assessment.ts`, `types.ts`, `assessment.test.ts` (new), `docs/scoring-analysis.md` (new) | #1 | 1:50 |
 | 6 | Shayan | `shayan/wire-conversation-id` | `teach.$topic.tsx` (one line), `package.json` (removes `ai`, `@ai-sdk/openai`) | #4 and #5 | 2:15 |
@@ -196,3 +196,6 @@ Discuss these once the definition of done is met. Aamir keeps the backlog in [pl
 | 2026-11-28 | Ebrahim adds `@elevenlabs/react` in a dependency-only PR that merges first | One early lockfile change instead of parallel `package.json` edits |
 | 2026-11-28 | Amin may add `src/lib/live-session.functions.ts` | Browser code can't import `*.server.ts`; matches the `assess.functions.ts` pattern |
 | 2026-11-28 | Scoring docs go in `docs/scoring-analysis.md`, not a section of `docs/agent-config.md` | Two branches creating the same new file would conflict |
+| 2026-11-28 | Scoring fields: the five scores are ElevenLabs `number` fields; the list fields are `string` fields holding JSON, parsed and validated on the server | ElevenLabs data collection only supports scalar values (Ebrahim's spike) |
+| 2026-11-28 | `@lovable.dev/vite-tanstack-config` replaced with an explicit `vite.config.ts`; `vite build` targets Nitro's `node-server` preset | Removes the last Lovable package; the app runs with `node .output/server/index.mjs` instead of on Lovable's Cloudflare hosting |
+| 2026-11-28 | Formatting fixed once with Prettier, plus `.gitattributes` (LF) and `endOfLine: "auto"` | `main` failed lint; done before code branches existed so it couldn't conflict |
