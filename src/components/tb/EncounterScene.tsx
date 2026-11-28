@@ -1,7 +1,29 @@
 import { Companion } from "@/components/tb/Companion";
 import type { Character } from "@/data/characters";
 import type { Mood } from "@/data/demo";
+import bramWorkshop from "@/assets/encounter-bram.png";
 import forest from "@/assets/encounter-forest.png";
+import orionSpire from "@/assets/encounter-orion.png";
+import sylvaCanopy from "@/assets/encounter-sylva.png";
+
+const encounterBackgrounds: Record<Character["id"], { src: string; alt: string }> = {
+  pip: {
+    src: forest,
+    alt: "A sunlit pixel-art forest clearing with ancient trees and a stone arch",
+  },
+  bram: {
+    src: bramWorkshop,
+    alt: "A pixel-art clockwork workshop lit by a forge and electric machinery",
+  },
+  sylva: {
+    src: sylvaCanopy,
+    alt: "A sunlit pixel-art woodland sanctuary beneath an ancient living canopy",
+  },
+  orion: {
+    src: orionSpire,
+    alt: "A pixel-art celestial observatory above the clouds at a golden sunset",
+  },
+};
 
 /** The encounter scenery is presentation-only; the teach route owns session state. */
 export function EncounterScene({
@@ -17,14 +39,16 @@ export function EncounterScene({
   title: string;
   attempt: number;
 }) {
+  const background = encounterBackgrounds[character.id];
+
   return (
     <section
       aria-label={`${character.name} encounter`}
       className="encounter-scene relative isolate flex min-h-0 flex-1 flex-col overflow-hidden"
     >
       <img
-        src={forest}
-        alt="A sunlit pixel-art forest clearing with ancient trees and a stone arch"
+        src={background.src}
+        alt={background.alt}
         className="absolute inset-0 -z-10 h-full w-full object-cover object-center [image-rendering:pixelated]"
       />
       <div className="flex flex-wrap items-start justify-between gap-3 p-4 sm:p-6">
