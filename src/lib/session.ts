@@ -1,10 +1,22 @@
 import type { Report, Turn } from "@/data/demo";
 
-export interface Attempt { transcript: Turn[]; report?: Report; durationSec: number; }
-export interface TopicSession { topicId: string; attempts: Attempt[]; }
+export interface Attempt {
+  transcript: Turn[];
+  report?: Report;
+  durationSec: number;
+}
+export interface TopicSession {
+  topicId: string;
+  attempts: Attempt[];
+}
 export type SessionState = Record<string, TopicSession>;
 
-export function recordAttempt(state: SessionState, topicId: string, attemptNo: number, attempt: Attempt): SessionState {
+export function recordAttempt(
+  state: SessionState,
+  topicId: string,
+  attemptNo: number,
+  attempt: Attempt,
+): SessionState {
   const existing = state[topicId] ?? { topicId, attempts: [] };
   const attempts = [...existing.attempts];
   attempts[attemptNo - 1] = attempt;
@@ -17,7 +29,8 @@ export function nextStep(session: TopicSession | undefined): "learn" | "review" 
 }
 
 export function bestScore(session: TopicSession | undefined): number | null {
-  const scores = session?.attempts.map((a) => a.report?.overall).filter((s): s is number => s != null) ?? [];
+  const scores =
+    session?.attempts.map((a) => a.report?.overall).filter((s): s is number => s != null) ?? [];
   return scores.length ? Math.max(...scores) : null;
 }
 
@@ -27,7 +40,7 @@ export type StageState = "cleared" | "open" | "locked";
 
 /** Every stage is available; passing scores mark completion without gating access. */
 export function stageStates(order: string[], state: SessionState): StageState[] {
-  return order.map((id) => (bestScore(state[id]) ?? 0) >= PASS_SCORE ? "cleared" : "open");
+  return order.map((id) => ((bestScore(state[id]) ?? 0) >= PASS_SCORE ? "cleared" : "open"));
 }
 
 /** Overworld walking: the stage index reached by one step in `dir`, never onto a locked stage. */

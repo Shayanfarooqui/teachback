@@ -75,7 +75,7 @@ Don't touch `AGENTS.md` or anyone else's files. Ebrahim's first PR adds `@eleven
 - [ ] Merge Amin's #4 and Ebrahim's #5.
 - [ ] Then, on PR #6 `shayan/wire-conversation-id`:
   - Remove `ai` and `@ai-sdk/openai` from `package.json`; nothing imports them any more.
-  - Pass `voice.conversationId` into `assessment.assess(...)` inside `end()` in `teach.$topic.tsx` ([line 90](../src/routes/teach.$topic.tsx#L90)). **Change nothing else on the page.**
+  - Pass `voice.conversationId` into `assessment.assess(...)` inside `end()` in `teach.$topic.tsx` ([line 140](../src/routes/teach.$topic.tsx#L140)). **Change nothing else on the page.**
 - [ ] Check that a voice call then **Finish** gives a real report, and typed or demo sessions still give the sample report and its note.
 - [ ] Run the full flow: map, learn, teach (voice), report, review, teach again, progress.
 - [ ] Fix the bugs Aamir files.

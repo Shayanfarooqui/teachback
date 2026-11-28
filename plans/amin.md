@@ -63,7 +63,7 @@ Your AI agent should only edit these:
   - Replace the Lovable gateway and WebSocket relay code with a TanStack server function in `live-session.functions.ts`. It calls ElevenLabs with `ELEVENLABS_API_KEY` for a signed URL or conversation token for **that character's agent**, then returns only the token and the dynamic variables.
   - Remove `LOVABLE_API_KEY` and every gateway header.
 - [ ] **`use-live-voice.ts`**
-  - **Keep the hook's options** `{ url, onEvent }`. The teach page passes `url: "/api/live?topic=…&attempt=…&character=…"` ([teach.$topic.tsx:60](../src/routes/teach.$topic.tsx#L60)); read `topic`, `attempt` and `character` from that string's query and pass them to the server function, so the page doesn't change. Note that `topic` is the topic's **title**, not its id.
+  - **Keep the hook's options** `{ url, onEvent }`. The teach page passes `url: "/api/live?topic=…&attempt=…&character=…"` ([teach.$topic.tsx:93](../src/routes/teach.$topic.tsx#L93)); read `topic`, `attempt` and `character` from that string's query and pass them to the server function, so the page doesn't change. Note that `topic` is the topic's **title**, not its id.
   - **Keep the hook name, `microphoneErrorMessage` and the return shape:** `status`, `error`, `hasConnected`, `finalized`, `muted`, `setMuted`, `playbackBlocked`, `resumePlayback`, `microphoneLabel`, `inputLevel`, `inputDetected`, `start`, `stop`, `audioRef`. Add `conversationId: string | null` (null until a call connects). Shayan wires it into the teach page after your PR merges.
   - Replace the WebRTC and WebSocket code with `@elevenlabs/react` `useConversation`.
   - Keep emitting the events `teach.$topic.tsx` already listens for, so the page doesn't change:
